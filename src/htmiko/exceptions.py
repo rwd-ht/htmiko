@@ -60,10 +60,15 @@ class ReadException(HTMikoBaseException):
 
 class ReadTimeout(ReadException):
     output: str | None = None
-    timeout: int | None = None
+    timeout: int | float | None = None
     """General exception indicating an error occurred during a read operation."""
 
-    def __init__(self, message, output: str | None = None, timeout: int | None = None):
+    def __init__(
+        self,
+        message,
+        output: str | None = None,
+        timeout: int | float | None = None,
+    ):
         self.output = output
         self.timeout = timeout
         super().__init__(message)

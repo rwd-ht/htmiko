@@ -729,7 +729,11 @@ results={results}
             time.sleep(loop_delay)
 
         msg = f"""Pattern not detected: {pattern!r} in output"""
-        raise ReadTimeout(msg)
+        raise ReadTimeout(
+            message=msg,
+            output=output,
+            timeout=read_timeout,
+        )
 
     def read_channel_timing(
         self,
@@ -785,7 +789,11 @@ results={results}
                     channel_data += new_data
         else:
             msg = f"read_channel_timing's absolute timer of {read_timeout} expired."
-            raise ReadTimeout(msg)
+            raise ReadTimeout(
+                msg,
+                output=channel_data,
+                timeout=read_timeout,
+            )
         return channel_data
 
     def read_until_prompt(
@@ -1658,7 +1666,11 @@ results={results}
                     f"Relative read timer value of {read_timeout} expired running command '{command_string}'.  "
                     f"Last data read: {output[-20:]}"
                 )
-                raise ReadTimeout(msg, output=output, timeout=int(read_timeout))
+                raise ReadTimeout(
+                    msg,
+                    output=output,
+                    timeout=read_timeout,
+                )
 
             # Reset timer or sleep and continue
             if new_data:
