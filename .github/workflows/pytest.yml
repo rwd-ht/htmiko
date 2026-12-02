@@ -3,12 +3,7 @@ name: PyTest
 on:
   push:
     branches:
-      - dev
       - main
-  # pull_request:
-  #   types:
-  #     - opened
-  #     - synchronize
   workflow_dispatch:
 jobs:
   PyTest:
