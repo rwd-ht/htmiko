@@ -46,6 +46,7 @@ Examples
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from typing import Any
@@ -58,6 +59,9 @@ import paramiko
 
 from htmiko.base_connection import BaseConnection
 from htmiko.ssh_dispatcher import ConnectHandler
+from htmiko.ssh_dispatcher import redispatch
+
+logger = logging.getLogger(__name__)
 
 # 'dispatch' key is the SSHDetect method to call. dispatch key will be popped off dictionary
 # remaining keys indicate kwargs that will be passed to dispatch method.
@@ -440,24 +444,21 @@ class SSHDetect(object):
         Try to determine the device type.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, redispatch_connection=False, **kwargs: Any) -> None:
         """
         Constructor of the SSHDetect class
         """
-        if kwargs["device_type"] != "autodetect":
-            raise ValueError("The connection device_type must be 'autodetect'")
+        # ignore device_type
+        if (device_type := kwargs.get("device_type")) != "autodetect":
+            logger.warning("device_type of %s ignored", device_type)
+        elif device_type:
+            logger.warning("specifying device_type of autodetect is not necessary")
+        kwargs["device_type"] = "autodetect"
         # Always set cmd_verify to False for autodetect
         kwargs["global_cmd_verify"] = False
-        self.connection = ConnectHandler(*args, **kwargs)
-
-        # Add additional sleep to let the login complete.
-        time.sleep(3)
-
-        # Call the _test_channel_read() in base to clear initial data
-        output = BaseConnection._test_channel_read(self.connection)
-        self.initial_buffer = output
-        self.potential_matches: Dict[str, int] = {}
-        self._results_cache: Dict[str, str] = {}
+        self.redispatch_connection = redispatch_connection
+        self.args = args
+        self.kwargs = kwargs
 
     def autodetect(self) -> Union[str, None]:
         """
@@ -468,6 +469,15 @@ class SSHDetect(object):
         best_match : str or None
             The device type that is currently the best to use to interact with the device
         """
+        self.connection = ConnectHandler(*self.args, **self.kwargs)
+        # Add additional sleep to let the login complete.
+        time.sleep(3)
+
+        # Call the _test_channel_read() in base to clear initial data
+        self.initial_buffer = BaseConnection._test_channel_read(self.connection)
+        self.potential_matches: Dict[str, int] = {}
+        self._results_cache: Dict[str, str] = {}
+
         for device_type, autodetect_dict in SSH_MAPPER_BASE:
             tmp_dict = autodetect_dict.copy()
             call_method = tmp_dict.pop("dispatch")
@@ -488,8 +498,7 @@ class SSHDetect(object):
                     # IOS XR needs two different auto-dectect solutions
                     if "cisco_xr_2" in best_match[0]:
                         best_match[0] = ("cisco_xr", 99)
-                    self.connection.disconnect()
-                    return best_match[0][0]
+                    return self._return_best_match(best_match)
 
         if not self.potential_matches:
             self.connection.disconnect()
@@ -500,8 +509,16 @@ class SSHDetect(object):
             key=lambda t: t[1],
             reverse=True,
         )
-        self.connection.disconnect()
-        return best_match[0][0]
+        return self._return_best_match(best_match)
+
+    def _return_best_match(self, best_match):
+        device_type = best_match[0][0]
+        if self.redispatch_connection:
+            logger.info("redispatching connection as %s", device_type)
+            redispatch(self.connection, device_type)
+        else:
+            self.connection.disconnect()
+        return device_type
 
     def _send_command(self, cmd: str = "") -> str:
         """

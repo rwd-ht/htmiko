@@ -1,6 +1,6 @@
 [project]
 name = "htmiko"
-version = "0.0.1"
+version = "0.0.2"
 description = "Custom version of netmiko"
 authors = [
     {name = "rwd-ht", email = "53872676+rwd-ht@users.noreply.github.com"},
