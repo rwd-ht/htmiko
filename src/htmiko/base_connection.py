@@ -1715,19 +1715,12 @@ results={results}
                         )
                         break
 
-        # replacement of self._sanitize_output
-
-        # this is directly copied from _sanitize_output in base_connection
-        if strip_command and command_string:
-            output = self.strip_command(command_string, output)
-
-        # this is a modification to account for multiple prompts in the output
-        while strip_prompt:
-            response_list = output.splitlines()
-            if response_list and self.base_prompt in response_list[-1]:
-                output = self.RESPONSE_RETURN.join(response_list[:-1])
-            else:
-                break
+        output = self._sanitize_output(
+            output,
+            strip_command=strip_command,
+            command_string=command_string,
+            strip_prompt=strip_prompt,
+        )
 
         if DEBUG_WRITE:
             debug_dir = pathlib.Path.cwd() / DEBUG_WRITE_DIR
