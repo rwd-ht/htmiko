@@ -142,6 +142,15 @@ class BaseConnection:
     Otherwise method left as a stub method.
     """
 
+    # Debug logging of reads: consecutive identical reads are collapsed into a
+    # "read 'X' N times" summary, emitted at most every read_log_interval seconds.
+    read_log_interval: float = 5.0
+    read_log_max_len: int = 80
+    # Class-level defaults so instances that skip __init__ (e.g. test fakes) work
+    _last_read_logged: str | None = None
+    _read_repeat_count: int = 0
+    _read_repeat_since: float = 0.0
+
     def __init__(
         self,
         ip: str = "",
@@ -319,6 +328,9 @@ class BaseConnection:
         # Does the platform support a configuration mode
         self._config_mode = True
         self._read_buffer = ""
+        self._last_read_logged = None
+        self._read_repeat_count = 0
+        self._read_repeat_since = 0.0
         self.delay_factor_compat = delay_factor_compat
 
         self.TELNET_RETURN = "\r\n"
@@ -581,6 +593,7 @@ key_file: {self.key_file}
         :param out_data: data to be written to the channel
         :type out_data: str
         """
+        self._flush_read_repeats(reset=True)
         self.channel.write_channel(out_data)
 
     def is_alive(self) -> bool:
@@ -623,35 +636,80 @@ key_file: {self.key_file}
     @lock_channel
     def read_channel(self) -> str:
         """Generic handler that will read all the data from given channel."""
-        new_data = self.channel.read_channel()
+        try:
+            new_data = self.channel.read_channel()
 
-        if self.disable_lf_normalization is False:
-            start = time.time()
-            # Data blocks shouldn't end in '\r' (can cause problems with normalize_linefeeds)
-            # Only do the extra read if '\n' exists in the output
-            # this avoids devices that only use \r.
-            while ("\n" in new_data) and (time.time() - start < 1.0):
-                if new_data[-1] == "\r":
-                    time.sleep(0.01)
-                    new_data += self.channel.read_channel()
-                else:
-                    break
-            new_data = self.normalize_linefeeds(new_data)
+            if self.disable_lf_normalization is False:
+                start = time.time()
+                # Data blocks shouldn't end in '\r' (can cause problems with normalize_linefeeds)
+                # Only do the extra read if '\n' exists in the output
+                # this avoids devices that only use \r.
+                while ("\n" in new_data) and (time.time() - start < 1.0):
+                    if new_data[-1] == "\r":
+                        time.sleep(0.01)
+                        new_data += self.channel.read_channel()
+                    else:
+                        break
+                new_data = self.normalize_linefeeds(new_data)
 
-        if self.ansi_escape_codes:
-            new_data = self.strip_ansi_escape_codes(new_data)
-        logger.debug(f"read_channel: {new_data}")
-        if self.session_log:
-            self.session_log.write(new_data)
+            if self.ansi_escape_codes:
+                new_data = self.strip_ansi_escape_codes(new_data)
+            self._log_read(new_data)
+            if self.session_log:
+                self.session_log.write(new_data)
 
-        # If data had been previously saved to the buffer, the prepend it to output
-        # do post read_channel so session_log/log doesn't record buffered data twice
-        if self._read_buffer:
-            output = self._read_buffer + new_data
-            self._read_buffer = ""
-        else:
-            output = new_data
-        return output
+            # If data had been previously saved to the buffer, the prepend it to output
+            # do post read_channel so session_log/log doesn't record buffered data twice
+            if self._read_buffer:
+                output = self._read_buffer + new_data
+                self._read_buffer = ""
+            else:
+                output = new_data
+            return output
+        except Exception:
+            # Don't lose a pending repeat summary when the read fails
+            self._flush_read_repeats()
+            raise
+
+    def _log_read(self, data: str) -> None:
+        """Debug-log data from read_channel, collapsing consecutive identical reads.
+
+        The first occurrence is logged in full. Repeats are counted and summarized
+        once read_log_interval seconds have passed, or at the next flush point.
+        """
+        now = time.monotonic()
+        if data == self._last_read_logged:
+            if self._read_repeat_count == 0:
+                self._read_repeat_since = now
+            self._read_repeat_count += 1
+            if now - self._read_repeat_since >= self.read_log_interval:
+                self._flush_read_repeats()
+            return
+        self._flush_read_repeats()
+        logger.debug(f"read_channel: {data}")
+        self._last_read_logged = data
+
+    def _flush_read_repeats(self, reset: bool = False) -> None:
+        """Log the pending repeat count, if any.
+
+        :param reset: forget the last logged data so the next read is logged in full.
+        """
+        if self._read_repeat_count:
+            shown = self._last_read_logged or ""
+            # Scrub before truncating/repr so SecretsFilter's whole-string match
+            # can't miss a partial or escaped secret.
+            secrets_filter = getattr(self, "_secrets_filter", None)
+            if secrets_filter is not None and secrets_filter.no_log:
+                for hidden in secrets_filter.no_log.values():
+                    shown = shown.replace(hidden, "********")
+            if len(shown) > self.read_log_max_len:
+                shown = shown[: self.read_log_max_len] + "...(truncated)"
+            logger.debug(
+                f"read_channel: read {shown!r} {self._read_repeat_count} times",
+            )
+            self._read_repeat_count = 0
+        if reset:
+            self._last_read_logged = None
 
     def read_until_pattern(
         self,
@@ -724,10 +782,12 @@ results={results}
                 output = output + match_str
                 if buffer:
                     self._read_buffer += buffer
+                self._flush_read_repeats()
                 logger.debug(f"Pattern found: {pattern} {output}")
                 return output
             time.sleep(loop_delay)
 
+        self._flush_read_repeats()
         msg = f"""Pattern not detected: {pattern!r} in output"""
         raise ReadTimeout(
             message=msg,
@@ -788,12 +848,14 @@ results={results}
                 else:
                     channel_data += new_data
         else:
+            self._flush_read_repeats()
             msg = f"read_channel_timing's absolute timer of {read_timeout} expired."
             raise ReadTimeout(
                 msg,
                 output=channel_data,
                 timeout=read_timeout,
             )
+        self._flush_read_repeats()
         return channel_data
 
     def read_until_prompt(
@@ -1648,6 +1710,7 @@ results={results}
 
             # Condition #1.  Absolute timeout
             if now - start_time > HTMIKO_ABS_TIMEOUT:
+                self._flush_read_repeats()
                 msg = (
                     f"{repr(search_pattern)} Not detected.  "
                     f"Absolute timer value of {HTMIKO_ABS_TIMEOUT} expired running command '{command_string}'.  "
@@ -1661,6 +1724,7 @@ results={results}
 
             # Condition #2.  Read timeout
             if now - last_read_time > read_timeout:
+                self._flush_read_repeats()
                 msg = (
                     f"{repr(search_pattern)} Not detected.  "
                     f"Relative read timer value of {read_timeout} expired running command '{command_string}'.  "
@@ -2392,6 +2456,8 @@ results={results}
             self.remote_conn = None
             if self.session_log:
                 self.session_log.close()
+            # Flush while the secrets filter is still attached
+            self._flush_read_repeats(reset=True)
             logger.removeFilter(self._secrets_filter)
 
     def commit(self) -> str:
