@@ -184,7 +184,7 @@ class NokiaSrlSSH(BaseConnection, NoEnable):
 
     def _discard(self) -> str:
         """Discard changes made in candidate private mode"""
-        logger.warning("Uncommitted changes will be discarted!")
+        logger.warning(f"{self._log_prefix} Uncommitted changes will be discarted!")
         cmd = "discard stay"
         output = self._send_command_str(
             command_string=cmd,

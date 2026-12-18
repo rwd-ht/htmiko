@@ -119,7 +119,8 @@ def log_writes(func: F) -> F:
         func(self, out_data)
         try:
             logger.debug(
-                "write_channel: {}".format(
+                "{} write_channel: {}".format(
+                    self._log_prefix,
                     str(write_bytes(out_data, encoding=self.encoding)),
                 ),
             )
@@ -599,13 +600,15 @@ key_file: {self.key_file}
         """Returns a boolean flag with the state of the connection."""
         null = chr(0)
         if self.remote_conn is None:
-            logger.error("Connection is not initialised, is_alive returns False")
+            logger.error(
+                f"{self._log_prefix} Connection is not initialised, is_alive returns False"
+            )
             return False
         if self.protocol == "telnet":
             try:
                 # Try sending IAC + NOP (IAC is telnet way of sending command)
                 # IAC = Interpret as Command; it comes before the NOP.
-                logger.debug("Sending IAC + NOP")
+                logger.debug(f"{self._log_prefix} Sending IAC + NOP")
                 # Need to send multiple times to test connection
                 assert isinstance(self.remote_conn, telnetlib.Telnet)
                 telnet_socket = self.remote_conn.get_socket()  # type: ignore
@@ -619,7 +622,7 @@ key_file: {self.key_file}
             # SSH
             try:
                 # Try sending ASCII null byte to maintain the connection alive
-                logger.debug("Sending the NULL byte")
+                logger.debug(f"{self._log_prefix} Sending the NULL byte")
                 self.write_channel(null)
                 assert isinstance(self.remote_conn, paramiko.Channel)
                 assert self.remote_conn.transport is not None
@@ -627,7 +630,7 @@ key_file: {self.key_file}
                 assert isinstance(result, bool)
                 return result
             except (socket.error, EOFError):
-                logger.error("Unable to send", exc_info=True)
+                logger.error(f"{self._log_prefix} Unable to send", exc_info=True)
                 # If unable to send, we can tell for sure that the connection is unusable
                 return False
         return False
@@ -670,6 +673,11 @@ key_file: {self.key_file}
             self._flush_read_repeats()
             raise
 
+    @property
+    def _log_prefix(self) -> str:
+        """Identifies this connection in log messages."""
+        return f"[{getattr(self, 'host', '')}:{getattr(self, 'port', '')}]"
+
     def _log_read(self, data: str) -> None:
         """Debug-log data from read_channel, collapsing consecutive identical reads.
 
@@ -685,7 +693,7 @@ key_file: {self.key_file}
                 self._flush_read_repeats()
             return
         self._flush_read_repeats()
-        logger.debug(f"read_channel: {data}")
+        logger.debug(f"{self._log_prefix} read_channel: {data}")
         self._last_read_logged = data
 
     def _flush_read_repeats(self, reset: bool = False) -> None:
@@ -704,7 +712,7 @@ key_file: {self.key_file}
             if len(shown) > self.read_log_max_len:
                 shown = shown[: self.read_log_max_len] + "...(truncated)"
             logger.debug(
-                f"read_channel: read {shown!r} {self._read_repeat_count} times",
+                f"{self._log_prefix} read_channel: read {shown!r} {self._read_repeat_count} times",
             )
             self._read_repeat_count = 0
         if reset:
@@ -753,7 +761,7 @@ This can be problemtic when used in read_until_pattern().
 
 You should ensure that you use either non-capture groups i.e. '(?:' or that the
 parenthesis completely wrap the pattern '(pattern)'"""
-                    logger.debug(msg)
+                    logger.debug(f"{self._log_prefix} {msg}")
                 results = re.split(pattern, output, maxsplit=1, flags=re_flags)
 
                 # The string matched by pattern must be retained in the output string.
@@ -782,7 +790,7 @@ results={results}
                 if buffer:
                     self._read_buffer += buffer
                 self._flush_read_repeats()
-                logger.debug(f"Pattern found: {pattern} {output}")
+                logger.debug(f"{self._log_prefix} Pattern found: {pattern} {output}")
                 return output
             time.sleep(loop_delay)
 
@@ -1330,8 +1338,8 @@ results={results}
         """
 
         command = self.normalize_cmd(command)
-        logger.debug("In disable_paging")
-        logger.debug(f"Command: {command}")
+        logger.debug(f"{self._log_prefix} In disable_paging")
+        logger.debug(f"{self._log_prefix} Command: {command}")
         self.write_channel(command)
         # Make sure you read until you detect the command echo (avoid getting out of sync)
         if cmd_verify and self.global_cmd_verify is not False:
@@ -1343,8 +1351,8 @@ results={results}
             output = self.read_until_pattern(pattern=pattern, read_timeout=20)
         else:
             output = self.read_until_prompt()
-        logger.debug(f"{output}")
-        logger.debug("Exiting disable_paging")
+        logger.debug(f"{self._log_prefix} {output}")
+        logger.debug(f"{self._log_prefix} Exiting disable_paging")
         return output
 
     def set_terminal_width(
@@ -1470,7 +1478,7 @@ results={results}
         self.clear_buffer()
         if not prompt:
             raise ValueError(f"Unable to find prompt: {prompt}")
-        logger.debug(f"[find_prompt()]: prompt is {prompt}")
+        logger.debug(f"{self._log_prefix} [find_prompt()]: prompt is {prompt}")
         return prompt
 
     def clear_buffer(
@@ -1494,7 +1502,7 @@ results={results}
             if not data:
                 break
             # Double sleep time each time we detect data
-            logger.debug("Clear buffer detects data in the channel")
+            logger.debug(f"{self._log_prefix} Clear buffer detects data in the channel")
             if backoff:
                 sleep_time *= 2
                 sleep_time = backoff_max if sleep_time >= backoff_max else sleep_time
@@ -1666,7 +1674,8 @@ results={results}
         :param cmd_verify: Verify command echo before proceeding (default: True).
         """
         logger.info(
-            "custom send_command: %s",
+            "%s custom send_command: %s",
+            self._log_prefix,
             command_string,
         )
         # Time to delay in each read loop
@@ -1756,7 +1765,7 @@ results={results}
                 # Check if we have already found our pattern
                 if re.search(search_pattern, output):
                     logger.info(
-                        "send_command condition met in `not first_line_processed` clause",
+                        f"{self._log_prefix} send_command condition met in `not first_line_processed` clause",
                     )
                     break
 
@@ -1764,7 +1773,8 @@ results={results}
                 if len(output) <= MAX_CHARS:
                     if re.search(search_pattern, output):
                         logger.info(
-                            "send_command condition met while under MAX_CHARS limit of %s",
+                            "%s send_command condition met while under MAX_CHARS limit of %s",
+                            self._log_prefix,
                             MAX_CHARS,
                         )
                         break
@@ -1773,7 +1783,8 @@ results={results}
                     # Check if pattern is in the past n reads
                     if re.search(search_pattern, "".join(past_n_reads)):
                         logger.info(
-                            "send_command condition met past MAX_CHARS limit of %s",
+                            "%s send_command condition met past MAX_CHARS limit of %s",
+                            self._log_prefix,
                             MAX_CHARS,
                         )
                         break
@@ -2146,7 +2157,7 @@ results={results}
                 output += self.read_until_prompt(read_entire_line=True)
             if self.check_config_mode():
                 raise ValueError("Failed to exit configuration mode")
-        logger.debug(f"exit_config_mode: {output}")
+        logger.debug(f"{self._log_prefix} exit_config_mode: {output}")
         return output
 
     def send_config_from_file(
@@ -2297,7 +2308,7 @@ results={results}
         if exit_config_mode:
             output += self.exit_config_mode()
         output = self._sanitize_output(output)
-        logger.debug(f"{output}")
+        logger.debug(f"{self._log_prefix} {output}")
         return output
 
     def strip_ansi_escape_codes(self, string_buffer: str) -> str:
@@ -2421,7 +2432,11 @@ results={results}
 
     def cleanup(self, command: str = "") -> None:
         """Logout of the session on the network device plus any additional cleanup."""
-        logger.debug("cleanup called on '%s' with nothing being done", command)
+        logger.debug(
+            "%s cleanup called on '%s' with nothing being done",
+            self._log_prefix,
+            command,
+        )
         pass
 
     def paramiko_cleanup(self) -> None:

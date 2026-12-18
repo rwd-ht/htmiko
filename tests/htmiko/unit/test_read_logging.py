@@ -17,6 +17,7 @@ from htmiko.exceptions import ReadException
 from htmiko.exceptions import ReadTimeout
 
 LOGGER = "htmiko.base_connection"
+PREFIX = "[dev1:22] "
 
 
 class FakeChannel:
@@ -43,6 +44,8 @@ class FakeConnection(BaseConnection):
 
     def __init__(self, channel, **kwargs):
         self.channel = channel
+        self.host = "dev1"
+        self.port = 22
         self.session_timeout = 10
         self._session_locker = Lock()
         self.disable_lf_normalization = True
@@ -74,8 +77,12 @@ def clock(monkeypatch):
 def messages(caplog):
     caplog.set_level(logging.DEBUG, logger=LOGGER)
 
-    def get():
-        return [r.getMessage() for r in caplog.records if r.name == LOGGER]
+    def get(prefix=PREFIX):
+        """Messages from htmiko.base_connection, after checking the connection prefix."""
+        msgs = [r.getMessage() for r in caplog.records if r.name == LOGGER]
+        for msg in msgs:
+            assert msg.startswith(prefix), msg
+        return [msg[len(prefix) :] for msg in msgs]
 
     return get
 
@@ -224,4 +231,8 @@ def test_defaults_work_without_init(clock, messages):
     conn._log_read("")
     conn._log_read("")
     conn._flush_read_repeats(reset=True)
-    assert messages() == ["read_channel: ", "read_channel: read '' 1 times"]
+    # no host/port set: prefix falls back to "[:]"
+    assert messages(prefix="[:] ") == [
+        "read_channel: ",
+        "read_channel: read '' 1 times",
+    ]

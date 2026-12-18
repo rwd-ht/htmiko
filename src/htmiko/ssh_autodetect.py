@@ -514,7 +514,11 @@ class SSHDetect(object):
     def _return_best_match(self, best_match):
         device_type = best_match[0][0]
         if self.redispatch_connection:
-            logger.info("redispatching connection as %s", device_type)
+            logger.info(
+                "%s redispatching connection as %s",
+                self.connection._log_prefix,
+                device_type,
+            )
             redispatch(self.connection, device_type)
         else:
             self.connection.disconnect()

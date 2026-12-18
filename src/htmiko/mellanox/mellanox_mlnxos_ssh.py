@@ -96,7 +96,7 @@ class MellanoxMlnxosSSH(CiscoSSHConnection):
         if self.check_config_mode():
             raise ValueError("Failed to exit configuration mode")
 
-        logger.debug(f"exit_config_mode: {output}")
+        logger.debug(f"{self._log_prefix} exit_config_mode: {output}")
         return output
 
     def save_config(

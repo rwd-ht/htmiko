@@ -110,7 +110,7 @@ class HuaweiBase(NoEnable, CiscoBaseConnection):
         prompt = prompt[1:]
         prompt = prompt.strip()
         self.base_prompt = prompt
-        logger.debug(f"prompt: {self.base_prompt}")
+        logger.debug(f"{self._log_prefix} prompt: {self.base_prompt}")
         return self.base_prompt
 
     def save_config(

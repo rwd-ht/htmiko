@@ -168,7 +168,9 @@ class NokiaSros(BaseConnection):
         if "@" in self.base_prompt and "(ex)[" in output:
             # Asterisk indicates changes were made.
             if "*(ex)[" in output:
-                logger.warning("Uncommitted changes! Discarding changes!")
+                logger.warning(
+                    f"{self._log_prefix} Uncommitted changes! Discarding changes!"
+                )
                 output += self._discard()
             cmd = "quit-config"
             self.write_channel(self.normalize_cmd(cmd))
@@ -219,7 +221,7 @@ class NokiaSros(BaseConnection):
         """Activate changes from private candidate for Nokia SR OS"""
         output = self._exit_all()
         if "@" in self.base_prompt and "*(ex)[" in output:
-            logger.info("Apply uncommitted changes!")
+            logger.info(f"{self._log_prefix} Apply uncommitted changes!")
             cmd = "commit"
             self.write_channel(self.normalize_cmd(cmd))
             new_output = ""

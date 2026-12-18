@@ -47,9 +47,9 @@ class HuaweiSmartAXSSH(CiscoBaseConnection):
         pattern = rf" {code_cursor_left}"
         output = re.sub(pattern, "", output)
 
-        logger.debug("Stripping ANSI escape codes")
-        logger.debug(f"new_output = {output}")
-        logger.debug(f"repr = {repr(output)}")
+        logger.debug(f"{self._log_prefix} Stripping ANSI escape codes")
+        logger.debug(f"{self._log_prefix} new_output = {output}")
+        logger.debug(f"{self._log_prefix} repr = {repr(output)}")
         return super().strip_ansi_escape_codes(output)
 
     def _enter_mmi_mode(self, command: str = "mmi-mode enable") -> None:
@@ -110,16 +110,16 @@ class HuaweiSmartAXSSH(CiscoBaseConnection):
         time.sleep(delay_factor * 0.1)
         self.clear_buffer()
         command = self.normalize_cmd(command)
-        logger.debug("In disable_smart_interaction")
-        logger.debug(f"Command: {command}")
+        logger.debug(f"{self._log_prefix} In disable_smart_interaction")
+        logger.debug(f"{self._log_prefix} Command: {command}")
         self.write_channel(command)
         if self.global_cmd_verify is not False:
             output = self.read_until_pattern(pattern=re.escape(command.strip()))
             output = self.read_until_prompt(read_entire_line=True)
         else:
             output = self.read_until_prompt(read_entire_line=True)
-        logger.debug(f"{output}")
-        logger.debug("Exiting disable_smart_interaction")
+        logger.debug(f"{self._log_prefix} {output}")
+        logger.debug(f"{self._log_prefix} Exiting disable_smart_interaction")
 
     def disable_paging(
         self,

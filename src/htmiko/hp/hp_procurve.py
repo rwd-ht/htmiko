@@ -140,7 +140,7 @@ class HPProcurveBase(CiscoSSHConnection):
             )
 
         output += new_output
-        logger.debug(f"{output}")
+        logger.debug(f"{self._log_prefix} {output}")
         self.clear_buffer()
         msg = (
             "Failed to enter enable mode. Please ensure you pass "

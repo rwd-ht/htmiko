@@ -200,7 +200,7 @@ class TeldatCITBase(NoEnable, BaseConnection):
         self.write_channel(self.normalize_cmd(exit_cmd))
         # Teldat - exit_cmd not printable
         output += self.read_until_pattern(pattern=pattern)
-        logger.debug(f"_base_mode: {output}")
+        logger.debug(f"{self._log_prefix} _base_mode: {output}")
         return output
 
 
