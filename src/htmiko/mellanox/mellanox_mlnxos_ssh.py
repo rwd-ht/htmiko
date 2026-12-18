@@ -7,11 +7,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Optional
 
-from htmiko import log
 from htmiko.cisco_base_connection import CiscoSSHConnection
+
+logger = logging.getLogger(__name__)
 
 
 class MellanoxMlnxosSSH(CiscoSSHConnection):
@@ -94,7 +96,7 @@ class MellanoxMlnxosSSH(CiscoSSHConnection):
         if self.check_config_mode():
             raise ValueError("Failed to exit configuration mode")
 
-        log.debug(f"exit_config_mode: {output}")
+        logger.debug(f"exit_config_mode: {output}")
         return output
 
     def save_config(

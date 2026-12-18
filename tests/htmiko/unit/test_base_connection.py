@@ -17,8 +17,8 @@ import pytest
 
 from htmiko import ConnectHandler
 from htmiko import HTMikoTimeoutException
-from htmiko import log
 from htmiko.base_connection import BaseConnection
+from htmiko.base_connection import logger as base_logger
 
 RESOURCE_FOLDER = join(dirname(dirname(__file__)), "etc")
 
@@ -506,7 +506,7 @@ def test_remove_SecretsFilter_after_disconnection():
     )
     connection.disconnect()
 
-    assert not log.filters
+    assert connection._secrets_filter not in base_logger.filters
 
 
 def test_fortinet_kex_values():

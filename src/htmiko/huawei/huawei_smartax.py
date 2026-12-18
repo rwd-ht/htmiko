@@ -6,12 +6,14 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from typing import Optional
 
-from htmiko import log
 from htmiko.cisco_base_connection import CiscoBaseConnection
+
+logger = logging.getLogger(__name__)
 
 
 class HuaweiSmartAXSSH(CiscoBaseConnection):
@@ -45,9 +47,9 @@ class HuaweiSmartAXSSH(CiscoBaseConnection):
         pattern = rf" {code_cursor_left}"
         output = re.sub(pattern, "", output)
 
-        log.debug("Stripping ANSI escape codes")
-        log.debug(f"new_output = {output}")
-        log.debug(f"repr = {repr(output)}")
+        logger.debug("Stripping ANSI escape codes")
+        logger.debug(f"new_output = {output}")
+        logger.debug(f"repr = {repr(output)}")
         return super().strip_ansi_escape_codes(output)
 
     def _enter_mmi_mode(self, command: str = "mmi-mode enable") -> None:
@@ -108,16 +110,16 @@ class HuaweiSmartAXSSH(CiscoBaseConnection):
         time.sleep(delay_factor * 0.1)
         self.clear_buffer()
         command = self.normalize_cmd(command)
-        log.debug("In disable_smart_interaction")
-        log.debug(f"Command: {command}")
+        logger.debug("In disable_smart_interaction")
+        logger.debug(f"Command: {command}")
         self.write_channel(command)
         if self.global_cmd_verify is not False:
             output = self.read_until_pattern(pattern=re.escape(command.strip()))
             output = self.read_until_prompt(read_entire_line=True)
         else:
             output = self.read_until_prompt(read_entire_line=True)
-        log.debug(f"{output}")
-        log.debug("Exiting disable_smart_interaction")
+        logger.debug(f"{output}")
+        logger.debug("Exiting disable_smart_interaction")
 
     def disable_paging(
         self,

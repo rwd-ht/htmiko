@@ -48,7 +48,6 @@ from htmiko.utilities import select_cmd_verify
 from htmiko.utilities import write_bytes
 
 logger = logging.getLogger(__name__)
-logger.addHandler(logging.NullHandler())
 
 DEBUG_WRITE = os.getenv("HTMIKO_DEBUG_WRITE")
 DEBUG_WRITE_DIR = "debug_write"

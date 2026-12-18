@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 from typing import Iterator
@@ -13,9 +14,10 @@ from typing import Sequence
 from typing import TextIO
 from typing import Union
 
-from htmiko import log
 from htmiko.base_connection import BaseConnection
 from htmiko.no_enable import NoEnable
+
+logger = logging.getLogger(__name__)
 
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
@@ -182,7 +184,7 @@ class NokiaSrlSSH(BaseConnection, NoEnable):
 
     def _discard(self) -> str:
         """Discard changes made in candidate private mode"""
-        log.warning("Uncommitted changes will be discarted!")
+        logger.warning("Uncommitted changes will be discarted!")
         cmd = "discard stay"
         output = self._send_command_str(
             command_string=cmd,

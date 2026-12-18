@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 import warnings
@@ -16,10 +17,11 @@ from typing import Sequence
 from typing import TextIO
 from typing import Union
 
-from htmiko import log
 from htmiko.cisco_base_connection import CiscoBaseConnection
 from htmiko.exceptions import HTMikoAuthenticationException
 from htmiko.no_enable import NoEnable
+
+logger = logging.getLogger(__name__)
 
 
 class HuaweiBase(NoEnable, CiscoBaseConnection):
@@ -108,7 +110,7 @@ class HuaweiBase(NoEnable, CiscoBaseConnection):
         prompt = prompt[1:]
         prompt = prompt.strip()
         self.base_prompt = prompt
-        log.debug(f"prompt: {self.base_prompt}")
+        logger.debug(f"prompt: {self.base_prompt}")
         return self.base_prompt
 
     def save_config(

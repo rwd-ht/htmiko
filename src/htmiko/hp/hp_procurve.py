@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import socket
 import time
@@ -14,10 +15,11 @@ from typing import Optional
 
 from paramiko import SSHClient
 
-from htmiko import log
 from htmiko.cisco_base_connection import CiscoSSHConnection
 from htmiko.exceptions import ReadTimeout
 from htmiko.ssh_auth import SSHClient_noauth
+
+logger = logging.getLogger(__name__)
 
 
 class HPProcurveBase(CiscoSSHConnection):
@@ -138,7 +140,7 @@ class HPProcurveBase(CiscoSSHConnection):
             )
 
         output += new_output
-        log.debug(f"{output}")
+        logger.debug(f"{output}")
         self.clear_buffer()
         msg = (
             "Failed to enter enable mode. Please ensure you pass "

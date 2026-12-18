@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from typing import Any
@@ -14,9 +15,10 @@ from typing import Optional
 from cryptography.hazmat.primitives.asymmetric import dsa
 from cryptography.hazmat.primitives.asymmetric.dsa import DSAParameterNumbers
 
-from htmiko import log
 from htmiko.cisco_base_connection import CiscoSSHConnection
 from htmiko.exceptions import ReadTimeout
+
+logger = logging.getLogger(__name__)
 
 
 class TPLinkJetStreamBase(CiscoSSHConnection):
@@ -128,7 +130,7 @@ the 'secret' argument to ConnectHandler.
 
         if self.check_config_mode():
             raise ValueError("Failed to exit configuration mode")
-            log.debug(f"exit_config_mode: {output}")
+            logger.debug(f"exit_config_mode: {output}")
 
         return output
 

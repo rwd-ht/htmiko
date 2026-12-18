@@ -37,8 +37,8 @@ check_python_version()  # type: ignore
 import logging  # noqa
 
 # Logging configuration
-log = logging.getLogger(__name__)
-log.addHandler(logging.NullHandler())
+logger = logging.getLogger(__name__)
+logger.addHandler(logging.NullHandler())
 
 
 from htmiko.base_connection import BaseConnection  # noqa

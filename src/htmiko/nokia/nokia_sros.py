@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -16,10 +17,11 @@ from typing import Sequence
 from typing import TextIO
 from typing import Union
 
-from htmiko import log
 from htmiko.base_connection import BaseConnection
 from htmiko.scp_handler import BaseFileTransfer
 from htmiko.utilities import nokia_context_filter
+
+logger = logging.getLogger(__name__)
 
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
@@ -166,7 +168,7 @@ class NokiaSros(BaseConnection):
         if "@" in self.base_prompt and "(ex)[" in output:
             # Asterisk indicates changes were made.
             if "*(ex)[" in output:
-                log.warning("Uncommitted changes! Discarding changes!")
+                logger.warning("Uncommitted changes! Discarding changes!")
                 output += self._discard()
             cmd = "quit-config"
             self.write_channel(self.normalize_cmd(cmd))
@@ -217,7 +219,7 @@ class NokiaSros(BaseConnection):
         """Activate changes from private candidate for Nokia SR OS"""
         output = self._exit_all()
         if "@" in self.base_prompt and "*(ex)[" in output:
-            log.info("Apply uncommitted changes!")
+            logger.info("Apply uncommitted changes!")
             cmd = "commit"
             self.write_channel(self.normalize_cmd(cmd))
             new_output = ""

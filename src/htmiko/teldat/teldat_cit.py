@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from typing import Any
@@ -15,9 +16,10 @@ from typing import Sequence
 from typing import TextIO
 from typing import Union
 
-from htmiko import log
 from htmiko.base_connection import BaseConnection
 from htmiko.no_enable import NoEnable
+
+logger = logging.getLogger(__name__)
 
 
 class TeldatCITBase(NoEnable, BaseConnection):
@@ -198,7 +200,7 @@ class TeldatCITBase(NoEnable, BaseConnection):
         self.write_channel(self.normalize_cmd(exit_cmd))
         # Teldat - exit_cmd not printable
         output += self.read_until_pattern(pattern=pattern)
-        log.debug(f"_base_mode: {output}")
+        logger.debug(f"_base_mode: {output}")
         return output
 
 
