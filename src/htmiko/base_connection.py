@@ -14,7 +14,6 @@ Also defines methods that should generally be supported by child classes
 
 from __future__ import annotations
 
-import collections
 import functools
 import io
 import logging
@@ -51,7 +50,13 @@ logger = logging.getLogger(__name__)
 
 DEBUG_WRITE = os.getenv("HTMIKO_DEBUG_WRITE")
 DEBUG_WRITE_DIR = "debug_write"
+# send_command's default for the whole command, output and all (its
+# abs_timeout argument sets it per call)
 HTMIKO_ABS_TIMEOUT = float(os.getenv("HTMIKO_ABS_TIMEOUT", 600))
+# send_command searches only the new text, plus this much before it, so a
+# prompt split across two reads is still found: the longest prompt
+# (upstream netmiko's MAX_PROMPT_LEN)
+SEARCH_OVERLAP = 256
 
 MATCH_NOTHING = f"(?!)"
 
@@ -601,7 +606,7 @@ key_file: {self.key_file}
         null = chr(0)
         if self.remote_conn is None:
             logger.error(
-                f"{self._log_prefix} Connection is not initialised, is_alive returns False"
+                f"{self._log_prefix} Connection is not initialised, is_alive returns False",
             )
             return False
         if self.protocol == "telnet":
@@ -1648,12 +1653,13 @@ results={results}
         self: BaseConnection,
         command_string: str,
         expect_string: str | None = None,
-        read_timeout: float = 60.0,  # todo: this is reason to switch to an async module.  Commands were timing out that can only be explained with thread contention.
+        read_timeout: float = 10.0,
         auto_find_prompt: bool = True,
         strip_prompt: bool = True,
         strip_command: bool = True,
         normalize: bool = True,
         cmd_verify: bool = True,
+        abs_timeout: float | None = None,
     ) -> str:
         """Execute command_string on the SSH channel using a pattern-based mechanism. Generally
         used for show commands. By default this method will keep waiting to receive data until the
@@ -1672,6 +1678,12 @@ results={results}
         :param normalize: Ensure the proper enter is sent at end of command (default: True).
 
         :param cmd_verify: Verify command echo before proceeding (default: True).
+
+        :param read_timeout: Seconds to wait without any new output before giving up
+            (ReadTimeout). Output arriving restarts the wait.
+
+        :param abs_timeout: Seconds the whole command may take, however steadily output
+            arrives, before giving up (ReadTimeout). Default: HTMIKO_ABS_TIMEOUT.
         """
         logger.info(
             "%s custom send_command: %s",
@@ -1699,38 +1711,62 @@ results={results}
         if cmd and cmd_verify:
             new_data = self.command_echo_read(cmd=cmd, read_timeout=10)
 
-        MAX_CHARS = 2_000_000
-        DEQUE_SIZE = 20
+        if abs_timeout is None:
+            abs_timeout = HTMIKO_ABS_TIMEOUT
+        pattern = re.compile(search_pattern)
         output = ""
-        # Check only the past N-reads. This is for the case where the output is
-        # very large (i.e. searching a very large string for a pattern a whole bunch of times)
-        past_n_reads: collections.deque[str] = collections.deque(maxlen=DEQUE_SIZE)
+        # where the text not yet searched starts; each read searches only the
+        # new text (and SEARCH_OVERLAP before it), not all of it again, which
+        # costs seconds of CPU (holding the GIL) on a large config
+        searched = 0
         first_line_processed = False
 
         # Start the clock
-        start_time = last_read_time = now = time.time()
+        start_time = last_read_time = time.time()
 
-        # Keep reading until break condition
+        # Keep reading until the pattern is found or a timer runs out.  New
+        # output is looked at before the timers, so output that arrives just
+        # as one runs out still counts.
         while True:
-            now = time.time()
             new_data = self.read_channel()
-            output += new_data
+            now = time.time()
 
-            # Condition #1.  Absolute timeout
-            if now - start_time > HTMIKO_ABS_TIMEOUT:
+            if new_data:
+                last_read_time = now
+                output += new_data
+                # the first line is the command's echo, which some devices
+                # repaint; filter that out before looking for the pattern
+                if not first_line_processed:
+                    output, first_line_processed = self._first_line_handler(
+                        output,
+                        search_pattern,
+                    )
+                    searched = 0
+                if pattern.search(output, max(0, searched - SEARCH_OVERLAP)):
+                    logger.debug(
+                        "%s send_command found %r after %d characters",
+                        self._log_prefix,
+                        search_pattern,
+                        len(output),
+                    )
+                    break
+                searched = len(output)
+
+            # Absolute timeout: the whole command, even with output arriving
+            if now - start_time > abs_timeout:
                 self._flush_read_repeats()
                 msg = (
                     f"{repr(search_pattern)} Not detected.  "
-                    f"Absolute timer value of {HTMIKO_ABS_TIMEOUT} expired running command '{command_string}'.  "
+                    f"Absolute timer value of {abs_timeout} expired running command '{command_string}'.  "
                     f"Last data read: {output[-20:]}"
                 )
                 raise ReadTimeout(
                     msg,
                     output=output,
-                    timeout=int(HTMIKO_ABS_TIMEOUT),
+                    timeout=abs_timeout,
                 )
 
-            # Condition #2.  Read timeout
+            # Read timeout: this long with no new output
             if now - last_read_time > read_timeout:
                 self._flush_read_repeats()
                 msg = (
@@ -1744,50 +1780,8 @@ results={results}
                     timeout=read_timeout,
                 )
 
-            # Reset timer or sleep and continue
-            if new_data:
-                last_read_time = now
-            else:
+            if not new_data:
                 time.sleep(loop_delay)
-                continue
-
-            past_n_reads.append(new_data)
-
-            # Conditions 3, 4 & 5:  Pattern found
-
-            # Case where we haven't processed the first_line yet (there is a potential issue
-            # in the first line (in cases where the line is repainted).
-            if not first_line_processed:
-                output, first_line_processed = self._first_line_handler(
-                    output,
-                    search_pattern,
-                )
-                # Check if we have already found our pattern
-                if re.search(search_pattern, output):
-                    logger.info(
-                        f"{self._log_prefix} send_command condition met in `not first_line_processed` clause",
-                    )
-                    break
-
-            else:
-                if len(output) <= MAX_CHARS:
-                    if re.search(search_pattern, output):
-                        logger.info(
-                            "%s send_command condition met while under MAX_CHARS limit of %s",
-                            self._log_prefix,
-                            MAX_CHARS,
-                        )
-                        break
-                else:
-                    # Switch to deque mode if output is greater than MAX_CHARS
-                    # Check if pattern is in the past n reads
-                    if re.search(search_pattern, "".join(past_n_reads)):
-                        logger.info(
-                            "%s send_command condition met past MAX_CHARS limit of %s",
-                            self._log_prefix,
-                            MAX_CHARS,
-                        )
-                        break
 
         output = self._sanitize_output(
             output,
