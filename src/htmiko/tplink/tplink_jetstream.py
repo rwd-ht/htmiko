@@ -9,11 +9,12 @@ from __future__ import annotations
 import logging
 import re
 import time
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import Optional
 
-from cryptography.hazmat.primitives.asymmetric import dsa
-from cryptography.hazmat.primitives.asymmetric.dsa import DSAParameterNumbers
+if TYPE_CHECKING:
+    from cryptography.hazmat.primitives.asymmetric.dsa import DSAParameterNumbers
 
 from htmiko.cisco_base_connection import CiscoSSHConnection
 from htmiko.exceptions import ReadTimeout
@@ -171,6 +172,8 @@ the 'secret' argument to ConnectHandler.
 
 class TPLinkJetStreamSSH(TPLinkJetStreamBase):
     def __init__(self, **kwargs: Any) -> None:
+        from cryptography.hazmat.primitives.asymmetric import dsa
+
         setattr(dsa, "_check_dsa_parameters", self._override_check_dsa_parameters)
         return super().__init__(**kwargs)
 
