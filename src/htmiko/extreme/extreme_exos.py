@@ -49,6 +49,8 @@ class ExtremeExosBase(NoConfig, CiscoSSHConnection):
             * testhost.4 #
             * testhost.5 #
         """
+        # avoid matching # at the beginning of a line
+        kwargs.setdefault("pattern", r"\.\d+ ?[>#]")
         cur_base_prompt = super().set_base_prompt(*args, **kwargs)
         # Strip off any leading * or whitespace chars; strip off trailing period and digits
         match = re.search(r"[\*\s]*(.*)\.\d+", cur_base_prompt)
