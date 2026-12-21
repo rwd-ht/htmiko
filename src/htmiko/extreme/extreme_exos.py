@@ -68,8 +68,9 @@ class ExtremeExosBase(NoConfig, CiscoSSHConnection):
         # Change send_command behavior to use self.base_prompt
         kwargs.setdefault("auto_find_prompt", False)
 
-        # refresh self.base_prompt
         self.set_base_prompt()
+        if kwargs.get("expect_string") is None:
+            kwargs["expect_string"] = rf"{re.escape(self.base_prompt)}\.\d+ ?[>#]"
         return super().send_command(*args, **kwargs)
 
     def save_config(
